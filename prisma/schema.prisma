@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SchoolConfig {
+  id                 String   @id @default(cuid())
+  activeSession      String   // e.g. "2025/2026"
+  activeTerm         String   // e.g. "1st", "2nd", "3rd"
+  resumptionDate     DateTime?
+  vacationDate       DateTime?
+  nextTermFees       String?
+  crestUrl           String?
+  principalSignatureUrl String?
+  stampUrl           String?
+  updatedAt          DateTime @updatedAt
+}
+
+model Session {
+  id       String  @id @default(cuid())
+  year     String  @unique // e.g. "2025/2026"
+  isActive Boolean @default(false)
+}
+
+model ClassArm {
+  id            String   @id @default(cuid())
+  name          String   @unique // e.g. "JSS 1 Gold", "Primary 1"
+  level         String   // "Primary 1" to "Primary 6", "JSS 1" to "JSS 3", etc.
+  
+  formTeacher   Teacher? @relation(fields: [formTeacherId], references: [id])
+  formTeacherId String?  @unique
+
+  students      Student[]
+  scoreRecords  ScoreRecord[]
+  broadsheetStates BroadsheetState[]
+}
+
+model Subject {
+  id               String   @id @default(cuid())
+  name             String   // e.g. "Mathematics", "Basic Science"
+  code             String   @unique // e.g. "MTH", "BSC"
+  applicableLevels String[] // Array of levels this subject applies to
+
+  scoreRecords     ScoreRecord[]
+}
+
+enum StudentStatus {
+  PENDING
+  ACTIVE
+  ARCHIVED
+}
+
+model Student {
+  id               String   @id @default(cuid())
+  firstName        String
+  lastName         String
+  middleName       String?
+  gender           String
+  dateOfBirth      DateTime
+  appliedLevel     String
+  guardianWhatsApp String
+  guardianPhone    String?
+  guardianEmail    String?
+  passportUrl      String?
+
+  status           StudentStatus @default(PENDING)
+  admissionNumber  String?  @unique
+  trackingCode     String?  @unique
+
+  classArmId       String?
+  classArm         ClassArm? @relation(fields: [classArmId], references: [id])
+
+  scoreRecords     ScoreRecord[]
+  affectiveRecords AffectivePsychomotorRecord[]
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Teacher {
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  phone              String?
+  hashedPassword     String
+  mustChangePassword Boolean  @default(true)
+  isActive           Boolean  @default(true)
+
+  classArm           ClassArm?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Superadmin {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  hashedPassword String
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ScoreRecord {
+  id             String   @id @default(cuid())
+  studentId      String
+  subjectId      String
+  classArmId     String
+  sessionId      String
+  term           String
+
+  firstTest      Float?   // out of 10?
+  secondTest     Float?   // out of 10?
+  exam           Float?   // out of 70?
+  total          Float?   // Computed total (e.g. 10+10+80)
+  
+  // These could be computed on the fly or stored
+  grade          String?  // e.g. "A1", "C4"
+  position       String?  // e.g. "1st"
+  remark         String?  // Teacher's remark
+
+  student        Student  @relation(fields: [studentId], references: [id])
+  subject        Subject  @relation(fields: [subjectId], references: [id])
+  classArm       ClassArm @relation(fields: [classArmId], references: [id])
+
+  @@unique([studentId, subjectId, sessionId, term])
+}
+
+model AffectivePsychomotorRecord {
+  id                 String   @id @default(cuid())
+  studentId          String
+  sessionId          String
+  term               String
+  
+  observationTraits  String?  // JSON string containing 1-5 ratings for Honesty, Leadership, etc.
+  physicalSkills     String?  // JSON string containing 1-5 ratings for Handwriting, Sports, etc.
+  
+  daysPresent        Int?
+  daysAbsent         Int?
+  
+  classTeacherRemark String?
+  headTeacherRemark  String?
+
+  student            Student  @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, sessionId, term])
+}
+
+enum BroadsheetStatus {
+  DRAFT
+  LOCKED
+  RELEASED
+}
+
+model BroadsheetState {
+  id          String   @id @default(cuid())
+  classArmId  String
+  sessionId   String
+  term        String
+  status      BroadsheetStatus @default(DRAFT)
+
+  classArm    ClassArm @relation(fields: [classArmId], references: [id])
+
+  @@unique([classArmId, sessionId, term])
+}
+
+model AdmissionCounter {
+  id          String   @id @default(cuid())
+  sessionId   String
+  classLevel  String
+  lastSequence Int     @default(0)
+
+  @@unique([sessionId, classLevel])
+}
